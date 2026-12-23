@@ -1,0 +1,32 @@
+import { z } from 'zod';
+
+const email = z.string().trim().toLowerCase().pipe(z.email().max(322));
+const password = z.string().min(8).max(132);
+const token = z.string().min(20).max(200);
+
+const registerSchema = z.strictObject({
+    firstName: z.string().trim().min(2).max(50),
+    lastName: z.string().trim().max(50),
+    email,
+    password,
+});
+
+const loginSchema = z.strictObject({
+    email,
+    password: z.string().min(1).max(132),
+});
+
+const emailSchema = z.strictObject({ email });
+const tokenSchema = z.strictObject({ token });
+const resetPasswordSchema = z.strictObject({ token, password });
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export {
+    registerSchema,
+    loginSchema,
+    emailSchema,
+    tokenSchema,
+    resetPasswordSchema,
+};
