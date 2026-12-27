@@ -9,6 +9,7 @@ const schema = z.object({
     DATABASE_URL: z.url(),
     JWT_ACCESS_TOKEN: z.string().min(32),
     ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
 });
 
 const parsed = schema.safeParse(process.env);
