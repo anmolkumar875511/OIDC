@@ -36,6 +36,24 @@ function createApplication(): Express {
         }
     });
 
+    app.get('/.well-known/openid-configuration', (_req, res) => {
+        res.json({
+            issuer: env.OIDC_ISSUER,
+            jwks_uri: `${env.OIDC_ISSUER}/.well-known/jwks.json`,
+            userinfo_endpoint: `${env.OIDC_ISSUER}/api/v1/auth/me`,
+            id_token_signing_alg_values_supported: ['RS256'],
+            subject_types_supported: ['public'],
+            token_endpoint_auth_methods_supported: [
+                'none',
+                'client_secret_basic',
+                'client_secret_post',
+            ],
+            response_types_supported: ['code'],
+            grant_types_supported: ['authorization_code', 'refresh_token'],
+            scopes_supported: ['openid', 'profile', 'email'],
+        });
+    });
+
     app.get('/.well-known/jwks.json', async (_req, res) => {
         const jwks = await fs.readFile(env.OIDC_JWKS_PATH, 'utf8');
 

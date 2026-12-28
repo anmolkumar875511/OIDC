@@ -24,9 +24,7 @@ async function getJWKS() {
 
 async function signAccessToken(userId: string) {
     const privateKey = await getPrivateKey();
-
     const jwks = JSON.parse(await fs.readFile(env.OIDC_JWKS_PATH, 'utf8'));
-
     const kid = jwks.keys.find(
         (key: { use?: string; alg?: string }) =>
             key.use === 'sig' && key.alg === 'RS256'
@@ -52,7 +50,6 @@ async function signAccessToken(userId: string) {
 
 async function verifyAccessToken(token: string) {
     const jwks = await getJWKS();
-
     const { payload } = await jwtVerify(token, jwks, {
         algorithms: ['RS256'],
         issuer: env.OIDC_ISSUER,
