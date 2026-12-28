@@ -1,0 +1,36 @@
+@import 'tailwindcss';
+
+:root {
+    color-scheme: light dark;
+    --canvas: #fff;
+    --ink: #14161c;
+    --muted: #5d6472;
+    --line: #d8dce5;
+    --brand: #2b45d4;
+    --danger: #b4232c;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --canvas: #101218;
+        --ink: #eef0f6;
+        --muted: #9aa1b1;
+        --line: #2b2f3b;
+        --brand: #4c64e8;
+        --danger: #ff8a90;
+    }
+}
+@theme inline {
+    --font-sans: 'Schibsted Grotesk', ui-sans-serif, system-ui, sans-serif;
+    --color-canvas: var(--canvas);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-line: var(--line);
+    --color-brand: var(--brand);
+    --color-danger: var(--danger);
+}
+body {
+    @apply bg-canvas font-sans text-ink antialiased;
+}
+a {
+    @apply font-medium underline underline-offset-4;
+}
