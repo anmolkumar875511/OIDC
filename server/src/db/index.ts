@@ -13,4 +13,6 @@ pool.on('error', (err) => {
     console.log('Postgres pool error:', err);
 });
 
-export const db = drizzle(pool, { schema });
+const db = drizzle(pool, { schema });
+
+export { pool, db };

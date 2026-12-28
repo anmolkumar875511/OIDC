@@ -10,6 +10,8 @@ const schema = z.object({
     JWT_ACCESS_TOKEN: z.string().min(32),
     ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    CLIENT_URL: z.url(),
 });
 
 const parsed = schema.safeParse(process.env);

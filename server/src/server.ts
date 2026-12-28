@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { createServer } from 'node:http';
-import createApplication from './app.js';
+import { createApplication } from './app.js';
 
 async function main() {
     const server = createServer(createApplication());
