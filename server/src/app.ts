@@ -11,7 +11,7 @@ import { pool } from './db/index.js';
 
 function createApplication(): Express {
     const app = express();
-    app.set('trust_proxy', env.TRUST_PROXY);
+    app.set('trust proxy', env.TRUST_PROXY);
     app.use(helmet());
     app.use(
         cors({ origin: new URL(env.CLIENT_URL).origin, credentials: true })

@@ -206,7 +206,7 @@ async function refresh(refreshToken: string) {
             .set({ revokedAt: new Date() })
             .where(
                 and(
-                    eq(sessions.familyId, sessions.familyId),
+                    eq(sessions.familyId, session.familyId),
                     isNull(sessions.revokedAt)
                 )
             );
@@ -229,7 +229,7 @@ async function logout(refreshToken: string) {
             .set({ revokedAt: new Date() })
             .where(
                 and(
-                    eq(sessions.familyId, sessions.familyId),
+                    eq(sessions.familyId, session.familyId),
                     isNull(sessions.revokedAt)
                 )
             );
@@ -274,7 +274,7 @@ async function resetPassword(token: string, password: string) {
                     gt(oneTimeTokens.expiresAt, new Date())
                 )
             )
-            .returning({ userdId: oneTimeTokens.userId });
+            .returning({ userId: oneTimeTokens.userId });
 
         if (!row) {
             throw new AppError(
@@ -284,7 +284,7 @@ async function resetPassword(token: string, password: string) {
             );
         }
         const user = await tx.query.users.findFirst({
-            where: eq(users.id, row.userdId),
+            where: eq(users.id, row.userId),
         });
         await tx
             .update(users)
@@ -292,8 +292,8 @@ async function resetPassword(token: string, password: string) {
                 passwordHash,
                 emailVerifiedAt: user?.emailVerifiedAt ?? new Date(),
             })
-            .where(eq(users.id, row.userdId));
-        await tx.delete(sessions).where(eq(sessions.userId, row.userdId));
+            .where(eq(users.id, row.userId));
+        await tx.delete(sessions).where(eq(sessions.userId, row.userId));
     });
 }
 

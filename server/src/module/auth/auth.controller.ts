@@ -9,7 +9,7 @@ const cookieOptions: CookieOptions = {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
     sameSite: 'strict',
-    path: 'api/v1/auth',
+    path: '/api/v1/auth',
 };
 
 async function register(req: Request, res: Response) {
@@ -73,7 +73,7 @@ async function resetPassword(req: Request, res: Response) {
 }
 
 async function getMe(_req: Request, res: Response) {
-    res.json({ user: await service.getUser(res.locals.userId) });
+    res.json({ user: await service.getUser(res.locals.id) });
 }
 
 export {

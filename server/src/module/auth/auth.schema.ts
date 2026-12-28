@@ -6,7 +6,7 @@ const token = z.string().min(20).max(200);
 
 const registerSchema = z.strictObject({
     firstName: z.string().trim().min(2).max(50),
-    lastName: z.string().trim().max(50),
+    lastName: z.string().trim().max(50).optional(),
     email,
     password,
 });
