@@ -22,14 +22,6 @@ function sha256(value: string) {
     return createHash('sha256').update(value).digest('hex');
 }
 
-export {
-    hashPassword,
-    verifyPassword,
-    randomToken,
-    sha256,
-};
+export { hashPassword, verifyPassword, randomToken, sha256 };
 
-export {
-    signAccessToken,
-    verifyAccessToken,
-} from './oidc.js';
+export { signAccessToken, verifyAccessToken } from './oidc.js';
