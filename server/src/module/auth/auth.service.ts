@@ -158,6 +158,13 @@ async function login({ email, password }: LoginInput) {
 }
 
 async function refresh(refreshToken: string) {
+    if (!refreshToken) {
+        throw new AppError(
+            401,
+            'Session expired, please log in',
+            'INVALID_SESSION'
+        );
+    }
     const session = await db.query.sessions.findFirst({
         where: eq(sessions.tokenHash, sha256(refreshToken)),
     });
@@ -184,6 +191,11 @@ async function refresh(refreshToken: string) {
                 expiresAt: session.expiresAt,
                 tokenHash: sha256(newRefreshToken),
             });
+            return {
+                refreshToken: newRefreshToken,
+                expiresAt: session.expiresAt,
+                accessToken: await signAccessToken(session.userId),
+            };
         }
         return null;
     });
