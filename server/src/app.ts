@@ -24,7 +24,7 @@ function createApplication(): Express {
         res.json({ message: 'running' });
     });
 
-    app.get('/helath', async (_req, res) => {
+    app.get('/health', async (_req, res) => {
         try {
             await pool.query('select 1');
             res.json({ status: 'ok' });
