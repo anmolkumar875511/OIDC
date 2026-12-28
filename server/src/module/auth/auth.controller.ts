@@ -72,6 +72,10 @@ async function resetPassword(req: Request, res: Response) {
     });
 }
 
+async function getMe(_req: Request, res: Response) {
+    res.json({ user: await service.getUser(res.locals.userId) });
+}
+
 export {
     register,
     verifyEmail,
@@ -81,4 +85,5 @@ export {
     logout,
     forgotPassword,
     resetPassword,
+    getMe,
 };
