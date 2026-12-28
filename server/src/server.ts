@@ -1,16 +1,21 @@
-import 'dotenv/config';
 import { createServer } from 'node:http';
 import { createApplication } from './app.js';
 import { env } from './config/env.js';
+import { pool } from './db/index.js';
+import { logger } from './lib/logger.js';
 
-async function main() {
-    const server = createServer(createApplication());
+const server = createServer(createApplication());
 
-    server.listen(env.PORT, () => {
-        console.log(
-            `Server is running at http://127.0.0.1:${env.PORT} [${env.NODE_ENV}]`
-        );
+server.listen(env.PORT, () => logger.info(`API listening on port ${env.PORT}`));
+
+function shutdown(signal: string) {
+    logger.info(`${signal} received, shutting down`);
+    server.close(async () => {
+        await pool.end();
+        process.exit(0);
     });
+    setTimeout(() => process.exit(1), 10_000).unref();
 }
 
-main();
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));

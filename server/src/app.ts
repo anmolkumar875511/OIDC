@@ -8,6 +8,7 @@ import { logger } from './lib/logger.js';
 import cookieParser from 'cookie-parser';
 import { errorHandler, notFound } from './middlewares/error.js';
 import { pool } from './db/index.js';
+import { authRouter } from './module/auth/auth.routes.js';
 
 function createApplication(): Express {
     const app = express();
@@ -28,10 +29,13 @@ function createApplication(): Express {
         try {
             await pool.query('select 1');
             res.json({ status: 'ok' });
-        } catch (error) {
+        } catch (err) {
+            logger.error({ err }, 'Database health check failed');
             res.status(503).json({ status: 'unavailable' });
         }
     });
+
+    app.use('/api/v1/auth', authRouter);
 
     app.use(notFound);
     app.use(errorHandler);

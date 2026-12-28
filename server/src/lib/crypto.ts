@@ -24,7 +24,7 @@ function sha256(value: string) {
     return createHash('sha256').update(value).digest('hex');
 }
 
-const secret = new TextEncoder().encode(env.JWT_ACCESS_TOKEN);
+const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
 
 function signAccessToken(userID: string) {
     return new SignJWT()

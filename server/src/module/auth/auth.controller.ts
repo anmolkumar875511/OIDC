@@ -18,7 +18,7 @@ async function register(req: Request, res: Response) {
 }
 
 async function verifyEmail(req: Request, res: Response) {
-    await service.verifyEmail(parseBody(schema.tokenSchema, req).token);
+    await service.verifyEmail(parseBody(schema.verifyEmailSchema, req));
     res.json({ message: 'Email verified' });
 }
 

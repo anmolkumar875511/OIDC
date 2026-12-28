@@ -17,16 +17,20 @@ const loginSchema = z.strictObject({
 });
 
 const emailSchema = z.strictObject({ email });
-const tokenSchema = z.strictObject({ token });
+const verifyEmailSchema = z.strictObject({
+    token,
+    password: z.string().min(1).max(132),
+});
 const resetPasswordSchema = z.strictObject({ token, password });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 
 export {
     registerSchema,
     loginSchema,
     emailSchema,
-    tokenSchema,
+    verifyEmailSchema,
     resetPasswordSchema,
 };

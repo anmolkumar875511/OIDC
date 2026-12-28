@@ -13,11 +13,13 @@ const errorHandler: ErrorRequestHandler = (err, req_, res, next) => {
     }
 
     if (err instanceof z.ZodError) {
+        const { formErrors, fieldErrors } = z.flattenError(err);
         res.status(400).json({
             error: {
                 code: 'VALIDATION_ERROR',
                 message: 'Invalid Input',
-                fields: z.flattenError(err).fieldErrors,
+                formErrors,
+                fields: fieldErrors,
             },
         });
         return;
@@ -46,7 +48,12 @@ const errorHandler: ErrorRequestHandler = (err, req_, res, next) => {
     logger.error(
         {
             name: err?.name,
-            stack: err?.stack?.split('\n').slice(-8),
+            // Driver errors sit in `cause`; the wrapper message carries SQL params
+            message: err?.cause?.message ?? err?.message,
+            stack: err?.stack
+                ?.split('\n')
+                .filter((line: string) => line.trimStart().startsWith('at '))
+                .slice(0, 8),
         },
         'Unhandled error'
     );

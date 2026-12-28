@@ -15,7 +15,7 @@ authRouter.post(
 authRouter.post('/login', limiter(10), controller.login);
 authRouter.post('/refresh', limiter(60), controller.refresh);
 authRouter.post('/logout', controller.logout);
-authRouter.post('/forget-passward', limiter(3), controller.forgotPassword);
+authRouter.post('/forgot-password', limiter(3), controller.forgotPassword);
 authRouter.post('/reset-password', limiter(5), controller.resetPassword);
 authRouter.get('/me', requireAuth, controller.getMe);
 

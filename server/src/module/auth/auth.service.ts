@@ -1,8 +1,8 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { db } from '../../db/index.js';
-import { oneTimeTokens, sessions, users } from '../../db/schema.js';
+import { sessions, users, type User } from '../../db/schema.js';
 import {
     hashPassword,
     randomToken,
@@ -11,7 +11,48 @@ import {
     verifyPassword,
 } from '../../lib/crypto.js';
 import { AppError } from '../../lib/error.js';
-import type { LoginInput, RegisterInput } from './auth.schema.js';
+import { sendPasswordResetMail, sendVerificationMail } from './auth.mail.js';
+import type {
+    LoginInput,
+    RegisterInput,
+    VerifyEmailInput,
+} from './auth.schema.js';
+import { consumeToken, issueToken } from './auth.token.js';
+
+// Keeps login timing equal for unknown emails
+const dummyHash = hashPassword(randomToken());
+
+const invalidSession = () =>
+    new AppError(401, 'Session expired, please log in', 'INVALID_SESSION');
+
+function toPublicUser(user: User) {
+    return {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        emailVerified: user.emailVerifiedAt !== null,
+    };
+}
+
+function findByEmail(email: string) {
+    return db.query.users.findFirst({ where: eq(users.email, email) });
+}
+
+function findSession(refreshToken: string) {
+    return db.query.sessions.findFirst({
+        where: eq(sessions.tokenHash, sha256(refreshToken)),
+    });
+}
+
+async function revokeFamily(familyId: string) {
+    await db
+        .update(sessions)
+        .set({ revokedAt: new Date() })
+        .where(
+            and(eq(sessions.familyId, familyId), isNull(sessions.revokedAt))
+        );
+}
 
 async function register({
     firstName,
@@ -19,64 +60,46 @@ async function register({
     email,
     password,
 }: RegisterInput) {
-    const passwordHash = await hashPassword(password);
+    const profile = {
+        firstName,
+        lastName: lastName || null,
+        passwordHash: await hashPassword(password),
+    };
 
     let [user] = await db
         .insert(users)
-        .values({ firstName, lastName, email, passwordHash })
+        .values({ ...profile, email })
         .onConflictDoNothing({ target: users.email })
         .returning();
 
+    // Safe to overwrite: verification asks for this password again
     user ??= (
         await db
             .update(users)
-            .set({ firstName, lastName, passwordHash })
+            .set(profile)
             .where(and(eq(users.email, email), isNull(users.emailVerifiedAt)))
             .returning()
     )[0];
 
     if (user) {
-        const token = randomToken();
-        await db.transaction(async (tx) => {
-            await tx
-                .delete(oneTimeTokens)
-                .where(
-                    and(
-                        eq(oneTimeTokens.userId, user.id),
-                        eq(oneTimeTokens.type, 'verify_email')
-                    )
-                );
-            await tx.insert(oneTimeTokens).values({
-                userId: user.id,
-                tokenHash: sha256(token),
-                type: 'verify_email',
-                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-            });
-        });
-        // send email
+        sendVerificationMail(email, await issueToken(user.id, 'verify_email'));
     }
 }
 
-async function verifyEmail(token: string) {
+async function verifyEmail({ token, password }: VerifyEmailInput) {
     await db.transaction(async (tx) => {
-        const [row] = await tx
-            .delete(oneTimeTokens)
-            .where(
-                and(
-                    eq(oneTimeTokens.tokenHash, sha256(token)),
-                    eq(oneTimeTokens.type, 'verify_email'),
-                    gt(oneTimeTokens.expiresAt, new Date())
-                )
-            )
-            .returning({ userId: oneTimeTokens.userId });
-        if (!row) {
-            throw new AppError(
-                400,
-                'Invalid or expired token',
-                'INVALID_TOKEN'
-            );
+        const userId = await consumeToken(tx, token, 'verify_email');
+        // Row lock stops a parallel register from swapping the password
+        const [user] = await tx
+            .select()
+            .from(users)
+            .where(eq(users.id, userId))
+            .for('update');
+
+        // Throwing rolls back, so the token survives a typo
+        if (!user || !(await verifyPassword(user.passwordHash, password))) {
+            throw new AppError(400, 'Wrong password', 'WRONG_PASSWORD');
         }
-        const userId = row.userId;
         await tx
             .update(users)
             .set({ emailVerifiedAt: new Date() })
@@ -85,38 +108,16 @@ async function verifyEmail(token: string) {
 }
 
 async function resendVerification(email: string) {
-    const user = await db.query.users.findFirst({
-        where: eq(users.email, email),
-    });
+    const user = await findByEmail(email);
     if (user && !user.emailVerifiedAt) {
-        const token = randomToken();
-        await db.transaction(async (tx) => {
-            await tx
-                .delete(oneTimeTokens)
-                .where(
-                    and(
-                        eq(oneTimeTokens.userId, user.id),
-                        eq(oneTimeTokens.type, 'verify_email')
-                    )
-                );
-            await tx.insert(oneTimeTokens).values({
-                userId: user.id,
-                tokenHash: sha256(token),
-                type: 'verify_email',
-                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-            });
-        });
-        // send email
+        sendVerificationMail(email, await issueToken(user.id, 'verify_email'));
     }
 }
 
 async function login({ email, password }: LoginInput) {
-    const user = await db.query.users.findFirst({
-        where: eq(users.email, email),
-    });
-    const dummyHash = await hashPassword(randomToken());
+    const user = await findByEmail(email);
     const valid = await verifyPassword(
-        user?.passwordHash ?? dummyHash,
+        user?.passwordHash ?? (await dummyHash),
         password
     );
 
@@ -127,7 +128,6 @@ async function login({ email, password }: LoginInput) {
             'INVALID_CREDENTIALS'
         );
     }
-
     if (!user.emailVerifiedAt) {
         throw new AppError(403, 'Email is not verified', 'EMAIL_NOT_VERIFIED');
     }
@@ -139,7 +139,7 @@ async function login({ email, password }: LoginInput) {
     await db.insert(sessions).values({
         userId: user.id,
         familyId: randomUUID(),
-        expiresAt: expiresAt,
+        expiresAt,
         tokenHash: sha256(refreshToken),
     });
 
@@ -147,35 +147,15 @@ async function login({ email, password }: LoginInput) {
         refreshToken,
         expiresAt,
         accessToken: await signAccessToken(user.id),
-        user: {
-            id: user.id,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            email: user.email,
-            emailVerified: user.emailVerifiedAt !== null,
-        },
+        user: toPublicUser(user),
     };
 }
 
-async function refresh(refreshToken: string) {
-    if (!refreshToken) {
-        throw new AppError(
-            401,
-            'Session expired, please log in',
-            'INVALID_SESSION'
-        );
-    }
-    const session = await db.query.sessions.findFirst({
-        where: eq(sessions.tokenHash, sha256(refreshToken)),
-    });
+async function refresh(refreshToken: string | undefined) {
+    if (!refreshToken) throw invalidSession();
 
-    if (!session || session.expiresAt <= new Date()) {
-        throw new AppError(
-            401,
-            'Session expired, please log in',
-            'INVALID_SESSION'
-        );
-    }
+    const session = await findSession(refreshToken);
+    if (!session || session.expiresAt <= new Date()) throw invalidSession();
 
     const result = await db.transaction(async (tx) => {
         const [claimed] = await tx
@@ -183,108 +163,51 @@ async function refresh(refreshToken: string) {
             .set({ revokedAt: new Date() })
             .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)))
             .returning();
-        if (claimed) {
-            const newRefreshToken = randomToken();
-            await tx.insert(sessions).values({
-                userId: session.userId,
-                familyId: session.familyId,
-                expiresAt: session.expiresAt,
-                tokenHash: sha256(newRefreshToken),
-            });
-            return {
-                refreshToken: newRefreshToken,
-                expiresAt: session.expiresAt,
-                accessToken: await signAccessToken(session.userId),
-            };
-        }
-        return null;
+        if (!claimed) return null;
+
+        const nextToken = randomToken();
+        await tx.insert(sessions).values({
+            userId: session.userId,
+            familyId: session.familyId,
+            expiresAt: session.expiresAt,
+            tokenHash: sha256(nextToken),
+        });
+        return {
+            refreshToken: nextToken,
+            expiresAt: session.expiresAt,
+            accessToken: await signAccessToken(session.userId),
+        };
     });
 
+    // A reused token means it may be stolen
     if (!result) {
-        await db
-            .update(sessions)
-            .set({ revokedAt: new Date() })
-            .where(
-                and(
-                    eq(sessions.familyId, session.familyId),
-                    isNull(sessions.revokedAt)
-                )
-            );
-        throw new AppError(
-            401,
-            'Session expired, please log in',
-            'INVALID_SESSION'
-        );
+        await revokeFamily(session.familyId);
+        throw invalidSession();
     }
     return result;
 }
 
 async function logout(refreshToken: string) {
-    const session = await db.query.sessions.findFirst({
-        where: eq(sessions.tokenHash, sha256(refreshToken)),
-    });
-    if (session) {
-        await db
-            .update(sessions)
-            .set({ revokedAt: new Date() })
-            .where(
-                and(
-                    eq(sessions.familyId, session.familyId),
-                    isNull(sessions.revokedAt)
-                )
-            );
-    }
+    const session = await findSession(refreshToken);
+    if (session) await revokeFamily(session.familyId);
 }
 
 async function forgotPassword(email: string) {
-    const user = await db.query.users.findFirst({
-        where: eq(users.email, email),
-    });
+    const user = await findByEmail(email);
     if (user) {
-        const token = randomToken();
-        await db.transaction(async (tx) => {
-            await tx
-                .delete(oneTimeTokens)
-                .where(
-                    and(
-                        eq(oneTimeTokens.userId, user.id),
-                        eq(oneTimeTokens.type, 'reset_password')
-                    )
-                );
-            await tx.insert(oneTimeTokens).values({
-                userId: user.id,
-                tokenHash: sha256(token),
-                type: 'reset_password',
-                expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-            });
-        });
-        // send email
+        sendPasswordResetMail(
+            email,
+            await issueToken(user.id, 'reset_password')
+        );
     }
 }
 
 async function resetPassword(token: string, password: string) {
     const passwordHash = await hashPassword(password);
     await db.transaction(async (tx) => {
-        const [row] = await tx
-            .delete(oneTimeTokens)
-            .where(
-                and(
-                    eq(oneTimeTokens.tokenHash, sha256(token)),
-                    eq(oneTimeTokens.type, 'reset_password'),
-                    gt(oneTimeTokens.expiresAt, new Date())
-                )
-            )
-            .returning({ userId: oneTimeTokens.userId });
-
-        if (!row) {
-            throw new AppError(
-                400,
-                'Invalid or expired token',
-                'INVALID_TOKEN'
-            );
-        }
+        const userId = await consumeToken(tx, token, 'reset_password');
         const user = await tx.query.users.findFirst({
-            where: eq(users.id, row.userId),
+            where: eq(users.id, userId),
         });
         await tx
             .update(users)
@@ -292,8 +215,8 @@ async function resetPassword(token: string, password: string) {
                 passwordHash,
                 emailVerifiedAt: user?.emailVerifiedAt ?? new Date(),
             })
-            .where(eq(users.id, row.userId));
-        await tx.delete(sessions).where(eq(sessions.userId, row.userId));
+            .where(eq(users.id, userId));
+        await tx.delete(sessions).where(eq(sessions.userId, userId));
     });
 }
 
@@ -302,13 +225,7 @@ async function getUser(id: string) {
     if (!user) {
         throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
     }
-    return {
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        emailVerified: user.emailVerifiedAt !== null,
-    };
+    return toPublicUser(user);
 }
 
 export {
