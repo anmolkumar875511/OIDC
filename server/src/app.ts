@@ -1,13 +1,14 @@
-import express from 'express';
-import type { Express } from 'express';
-import { env } from './config/env.js';
-import helmet from 'helmet';
-import cors from 'cors';
-import { pinoHttp } from 'pino-http';
-import { logger } from './lib/logger.js';
 import cookieParser from 'cookie-parser';
-import { errorHandler, notFound } from './middlewares/error.js';
+import cors from 'cors';
+import type { Express } from 'express';
+import express from 'express';
+import helmet from 'helmet';
+import fs from 'node:fs/promises';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
 import { pool } from './db/index.js';
+import { logger } from './lib/logger.js';
+import { errorHandler, notFound } from './middlewares/error.js';
 import { authRouter } from './module/auth/auth.routes.js';
 
 function createApplication(): Express {
@@ -33,6 +34,14 @@ function createApplication(): Express {
             logger.error({ err }, 'Database health check failed');
             res.status(503).json({ status: 'unavailable' });
         }
+    });
+
+    app.get('/.well-known/jwks.json', async (_req, res) => {
+        const jwks = await fs.readFile(env.OIDC_JWKS_PATH, 'utf8');
+
+        res.set('Cache-Control', 'public, max-age=300')
+            .type('application/json')
+            .send(jwks);
     });
 
     app.use('/api/v1/auth', authRouter);
