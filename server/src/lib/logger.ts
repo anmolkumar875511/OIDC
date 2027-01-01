@@ -8,6 +8,9 @@ export const logger = pino({
         'req.headers.cookie',
         'res.headers["set-cookie"]',
     ],
+    serializers: {
+        req: (req) => ({...req, url: req.url?.split('?')[0], query: {}}),
+    },
     ...(env.NODE_ENV === 'development' && {
         transport: {
             target: 'pino-pretty',
