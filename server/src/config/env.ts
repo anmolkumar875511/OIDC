@@ -21,6 +21,7 @@ const schema = z
         MAIL_FROM: z.string().default('no-reply@localhost'),
         OIDC_ISSUER: z.url(),
         OIDC_AUDIENCE: z.url(),
+        OIDC_KEYS_PATH: z.string().default('./keys/keys.json'),
         ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
     })
     .refine((value) => value.NODE_ENV !== 'production' || value.SMTP_URL, {
