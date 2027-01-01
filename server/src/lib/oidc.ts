@@ -1,67 +1,73 @@
-import { createLocalJWKSet, importPKCS8, jwtVerify, SignJWT } from 'jose';
+import {
+    SignJWT,
+    importJWK,
+    jwtVerify,
+    createLocalJWKSet,
+    type JWK,
+} from 'jose';
 import fs from 'node:fs/promises';
 import { env } from '../config/env.js';
 
-let privateKeyPromise: ReturnType<typeof importPKCS8> | undefined;
-let jwksPromise: Promise<ReturnType<typeof createLocalJWKSet>> | undefined;
-
-async function getPrivateKey() {
-    privateKeyPromise ??= fs
-        .readFile(env.OIDC_PRIVATE_KEY_PATH, 'utf8')
-        .then((pem) => importPKCS8(pem, 'RS256'));
-
-    return privateKeyPromise;
+async function readKeys(): Promise<JWK[]> {
+    return JSON.parse(await fs.readFile(env.OIDC_KEYS_PATH, 'utf8')).keys;
 }
 
-async function getJWKS() {
-    jwksPromise ??= fs
-        .readFile(env.OIDC_JWKS_PATH, 'utf8')
-        .then((content) => JSON.parse(content))
-        .then((jwks) => createLocalJWKSet(jwks));
-
-    return jwksPromise;
+async function publicJwks() {
+    const keys = await readKeys();
+    return {
+        keys: keys.map(({ kty, n, e, kid, use, alg }) => ({
+            kty: kty!,
+            n: n!,
+            e: e!,
+            kid: kid!,
+            use: use!,
+            alg: alg!,
+        })),
+    };
 }
 
-async function signAccessToken(userId: string) {
-    const privateKey = await getPrivateKey();
-    const jwks = JSON.parse(await fs.readFile(env.OIDC_JWKS_PATH, 'utf8'));
-    const kid = jwks.keys.find(
-        (key: { use?: string; alg?: string }) =>
-            key.use === 'sig' && key.alg === 'RS256'
-    )?.kid;
-
-    if (!kid) {
-        throw new Error('No signing key found in JWKS');
+async function signJwt(
+    claims: Record<string, unknown>,
+    options: {
+        sub: string;
+        aud: string;
+        typ: 'JWT' | 'at+jwt' | 'logout+jwt';
     }
+) {
+    const [key] = await readKeys();
+    if (!key?.kid) throw new Error('No signing key: run npm run keys:rotate');
 
-    return new SignJWT()
-        .setProtectedHeader({
-            alg: 'RS256',
-            typ: 'JWT',
-            kid,
-        })
-        .setSubject(userId)
+    return new SignJWT(claims)
+        .setProtectedHeader({ alg: 'RS256', typ: options.typ, kid: key.kid })
+        .setSubject(options.sub)
         .setIssuer(env.OIDC_ISSUER)
-        .setAudience(env.OIDC_AUDIENCE)
+        .setAudience(options.aud)
         .setIssuedAt()
         .setExpirationTime(`${env.ACCESS_TOKEN_TTL_MINUTES}m`)
-        .sign(privateKey);
+        .sign(await importJWK(key, 'RS256'));
 }
 
-async function verifyAccessToken(token: string) {
-    const jwks = await getJWKS();
-    const { payload } = await jwtVerify(token, jwks, {
-        algorithms: ['RS256'],
-        issuer: env.OIDC_ISSUER,
-        audience: env.OIDC_AUDIENCE,
-        requiredClaims: ['sub', 'exp', 'iat'],
-    });
+const signAccessToken = (userId: string, sid: string) =>
+    signJwt({ sid }, { sub: userId, aud: env.OIDC_AUDIENCE, typ: 'JWT' });
 
-    if (typeof payload.sub !== 'string') {
-        throw new Error('Invalid token subject');
-    }
-
-    return payload.sub;
+async function verifyJwt(
+    token: string,
+    options: { typ: 'JWT' | 'at+jwt'; audience?: string }
+) {
+    const { payload } = await jwtVerify(
+        token,
+        createLocalJWKSet(await publicJwks()),
+        {
+            ...options,
+            algorithms: ['RS256'],
+            issuer: env.OIDC_ISSUER,
+            requiredClaims: ['sub', 'sid', 'exp', 'iat'],
+        }
+    );
+    return payload as typeof payload & { sub: string; sid: string };
 }
 
-export { signAccessToken, verifyAccessToken };
+const verifyAccessToken = (token: string) =>
+    verifyJwt(token, { typ: 'JWT', audience: env.OIDC_AUDIENCE });
+
+export { publicJwks, signJwt, verifyJwt, signAccessToken, verifyAccessToken };

@@ -9,7 +9,7 @@ export const logger = pino({
         'res.headers["set-cookie"]',
     ],
     serializers: {
-        req: (req) => ({...req, url: req.url?.split('?')[0], query: {}}),
+        req: (req) => ({ ...req, url: req.url?.split('?')[0], query: {} }),
     },
     ...(env.NODE_ENV === 'development' && {
         transport: {
