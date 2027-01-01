@@ -12,11 +12,15 @@ authRouter.post(
     limiter(3),
     controller.resendVerification
 );
-authRouter.post('/login', limiter(10), controller.login);
+authRouter.post(
+    '/login',
+    limiter(10),
+    limiter(20, 15, (req) => String(req.body?.email.trim().toLowerCase())),
+    controller.login
+);
 authRouter.post('/refresh', limiter(60), controller.refresh);
 authRouter.post('/logout', controller.logout);
 authRouter.post('/forgot-password', limiter(3), controller.forgotPassword);
 authRouter.post('/reset-password', limiter(5), controller.resetPassword);
-authRouter.get('/me', requireAuth, controller.getMe);
 
 export { authRouter };
