@@ -4,7 +4,12 @@
   "description": "",
   "scripts": {
     "dev": "tsc-watch --onSuccess \"node dist/server.js\"",
-    "keys:generate": "tsx src/scripts/generate-oidc-key.ts"
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "db:migrate": "drizzle-kit migrate",
+    "test": "tsx test/oidc.e2e.ts",
+    "keys:rotate": "tsx src/scripts/rotate-keys.ts",
+    "admin:grant": "tsx src/scripts/grant-admin.ts"
   },
   "keywords": [],
   "type": "module",
