@@ -14,6 +14,7 @@ const registerSchema = z.strictObject({
 const loginSchema = z.strictObject({
     email,
     password: z.string().min(1).max(132),
+    code: z.string().trim().max(32).optional(),
 });
 
 const emailSchema = z.strictObject({ email });
