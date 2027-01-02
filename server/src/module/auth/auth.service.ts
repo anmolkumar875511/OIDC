@@ -11,6 +11,8 @@ import {
     verifyPassword,
 } from '../../lib/crypto.js';
 import { AppError } from '../../lib/error.js';
+import { useSecondFactor } from '../../lib/mfa.js';
+import { endSessions } from '../../lib/sessions.js';
 import { sendPasswordResetMail, sendVerificationMail } from './auth.mail.js';
 import type {
     LoginInput,
@@ -18,8 +20,6 @@ import type {
     VerifyEmailInput,
 } from './auth.schema.js';
 import { consumeToken, issueToken } from './auth.token.js';
-import { endSession } from '../../lib/sessions.js';
-import { useSecondFactor } from '../../lib/mfa.js';
 
 const dummyHash = hashPassword(randomToken());
 
@@ -125,10 +125,10 @@ async function login(
 
     if (user.totpEnabledAt) {
         if (!code) {
-            throw new AppError(401, 'Enter your code', 'TMFA_REQUIRED');
+            throw new AppError(401, 'Enter your code', 'MFA_REQUIRED');
         }
         if (!(await useSecondFactor(user, code))) {
-            throw new AppError(401, 'Invalid code', 'TMFA_INVALID');
+            throw new AppError(401, 'Wrong code', 'MFA_INVALID');
         }
     }
 
@@ -140,12 +140,12 @@ async function login(
         !previous.revokedAt &&
         previous.expiresAt > new Date();
     if (previous && !reuse) {
-        await endSession(previous.userId, previous.familyId);
+        await endSessions(previous.userId, previous.familyId);
     }
     if (reuse) {
         await revokeFamily(previous.familyId);
     }
-    const familyId = reuse ? previous!.familyId : randomUUID();
+    const familyId = reuse ? previous.familyId : randomUUID();
 
     const expiresAt = new Date(
         Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000
@@ -184,8 +184,8 @@ async function refresh(refreshToken: string | undefined) {
         await tx.insert(sessions).values({
             userId: session.userId,
             familyId: session.familyId,
-            authTime: session.authTime,
             expiresAt: session.expiresAt,
+            authTime: session.authTime,
             tokenHash: sha256(nextToken),
         });
         return {
@@ -199,7 +199,7 @@ async function refresh(refreshToken: string | undefined) {
     });
 
     if (!result) {
-        await endSession(session.userId, session.familyId);
+        await endSessions(session.userId, session.familyId);
         throw invalidSession();
     }
     return result;
@@ -207,7 +207,7 @@ async function refresh(refreshToken: string | undefined) {
 
 async function logout(refreshToken: string) {
     const session = await findSession(refreshToken);
-    if (session) await endSession(session.userId, session.familyId);
+    if (session) await endSessions(session.userId, session.familyId);
 }
 
 async function forgotPassword(email: string) {
@@ -236,7 +236,7 @@ async function resetPassword(token: string, password: string) {
             .where(eq(users.id, userId));
         return userId;
     });
-    await endSession(userId);
+    await endSessions(userId);
 }
 
 export {
