@@ -30,13 +30,14 @@ async function resendVerification(req: Request, res: Response) {
 }
 
 async function login(req: Request, res: Response) {
-    const { refreshToken, expiresAt, accessToken, user } = await service.login(
-        parseBody(schema.loginSchema, req)
+    const { refreshToken, expiresAt, accessToken } = await service.login(
+        parseBody(schema.loginSchema, req),
+        req.cookies?.[COOKIE]
     );
     res.cookie(COOKIE, refreshToken, {
         ...cookieOptions,
         expires: expiresAt,
-    }).json({ accessToken, user });
+    }).json({ accessToken });
 }
 
 async function refresh(req: Request, res: Response) {
@@ -72,10 +73,6 @@ async function resetPassword(req: Request, res: Response) {
     });
 }
 
-async function getMe(_req: Request, res: Response) {
-    res.json({ user: await service.getUser(res.locals.id) });
-}
-
 export {
     register,
     verifyEmail,
@@ -85,5 +82,4 @@ export {
     logout,
     forgotPassword,
     resetPassword,
-    getMe,
 };
