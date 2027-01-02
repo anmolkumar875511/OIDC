@@ -12,7 +12,7 @@ import {
 import { logger } from './logger.js';
 import { signJwt } from './oidc.js';
 
-export async function sessionInfo(sid: string, userId: string) {
+async function sessionInfo(sid: string, userId: string) {
     const row = await db.query.sessions.findFirst({
         where: and(
             eq(sessions.familyId, sid),
@@ -43,13 +43,11 @@ async function notify(uri: string, token: string, attempt = 1): Promise<void> {
     }
 }
 
-export async function endSessions(userId: string, sid?: string) {
+async function endSessions(userId: string, sid?: string) {
     const only = (user: AnyPgColumn, id: AnyPgColumn) =>
         and(eq(user, userId), sid ? eq(id, sid) : undefined);
 
-    await db
-        .delete(sessions)
-        .where(only(sessions.userId, sessions.familyId));
+    await db.delete(sessions).where(only(sessions.userId, sessions.familyId));
     await db
         .delete(refreshTokens)
         .where(only(refreshTokens.userId, refreshTokens.sid));
@@ -77,3 +75,5 @@ export async function endSessions(userId: string, sid?: string) {
         void notify(client.backchannelLogoutUri, token);
     }
 }
+
+export { sessionInfo, endSessions };
